@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TH03 · Random</title>
+<style>
+body{margin:0;height:100dvh;background:#000;display:grid;place-items:center}
+canvas{width:min(100vw,160dvh);height:auto;image-rendering:pixelated;touch-action:none}
+</style>
+<canvas width="640" height="400"></canvas>
+<link rel="icon" href="data:,">
+<script>if(location.port==='18363')location.replace('http://127.0.0.1:18364/'+location.search);</script>
+<script src="/native-classic.js"></script>
+<script type="module">
+import {ManagedContent} from './managed-data.mjs';
+import {storyLanguages} from './story-languages.mjs';
+const locale=new URLSearchParams(location.search).get('lang')||'zh-CN';
+const lang=storyLanguages.find(l=>l.locale===locale||l.id===locale)??storyLanguages[2];
+document.documentElement.lang=lang.locale;
+document.fonts.add(await new FontFace('TH03','url(/game.otf)').load());
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d',{alpha:false,willReadFrequently:true});
+const [game,content]=await Promise.all([
+ createTh03Classic({locateFile:name=>'/native-'+name}),
+ fetch('/th03.data').then(r=>r.arrayBuffer()).then(bytes=>ManagedContent.open(bytes))
+]);
+const fs=game.FS;
+fs.mkdir('/content');fs.mkdirTree('/user/REPLAY');
+for(const path of content.files.keys()){
+ if(!path.startsWith('native-th03/'))continue;
+ const dest='/content/'+path.slice(12);
+ fs.mkdirTree(dest.slice(0,dest.lastIndexOf('/')));
+ fs.writeFile(dest,new Uint8Array(await (await content.fetch(path)).arrayBuffer()));
+}
+game._th03_classic_story_language(lang.native);
+game._th03_classic_external_music(1);
+if(game._th03_classic_create_versus()!==1)throw Error('versus');
+function step(a=0,b=0){if(game._th03_classic_step_pair(a,b,a,0)!==0)throw Error('step')}
+function render(){
+ const p=game._th03_classic_pixels();
+ ctx.putImageData(new ImageData(new Uint8ClampedArray(game.HEAPU8.buffer,p,640*400*4),640,400),0,0);
+}
+for(let i=0;i<145;i++)step();
+const left=[32,416],arrow=[240,368];
+const roster=[];
+for(let i=0;i<9;i++){
+ render();
+ if(game._th03_selection_index(0)!==i||game._th03_selection_index(1)!==i)throw Error('roster');
+ roster.push(left.map(x=>({stats:ctx.getImageData(x,304,192,64)})));
+ for(let t=0;t<24;t++)step(t<5?2:0,t<5?2:0);
+}
+render();
+const cursors=arrow.map((x,s)=>{
+ const pixels=ctx.getImageData(x,128,32,32).data,points=[];
+ for(let i=0;i<1024;i++){
+  const [r,g,b]=pixels.subarray(4*i,4*i+3);
+  if(s?b>r&&b>g:r>g&&r>b)points.push([i%32,i>>5,'rgb('+[r,g,b]+')']);
+ }
+ return points;
+});
+const palette=fs.readFile('/content/YUME1.DAT/TLSL.RGB');
+function portrait(file,variant=0){
+ const data=fs.readFile('/content/YUME1.DAT/'+file);
+ const img=new OffscreenCanvas(192,192),c=img.getContext('2d'),pixels=c.createImageData(192,192);
+ for(let y=0;y<192;y++)for(let x=0;x<192;x++){
+  const at=16+variant*23040+24*(191-y)+(x>>3),mask=128>>(x%8);
+
+  let color=0;
+  for(let i=0;i<4;i++)if(data[at+4608*(i+1)]&mask)color|=1<<i;
+  if(!(data[at]&mask)&&!color)continue;
+  const j=color*3;
+  pixels.data.set([palette[j]*17,palette[j+1]*17,palette[j+2]*17,255],4*(192*y+x));
+ }
+ c.putImageData(pixels,0,0);return img;
+}
+const mark=portrait('99SL.CDG');
+const art=roster.map((_,i)=>[0,1].map(v=>portrait(String(i*2).padStart(2,'0')+'SL.CD2',v)));
+const texts={
+ 'zh-CN':['随机','博丽灵梦','魅魔','雾雨魔理沙','爱莲','小兔姬','卡娜·安娜贝拉尔','朝仓理香子','北白河千百合','冈崎梦美','速度','威力','蓄力'],
+ 'zh-TW':['隨機','博麗靈夢','魅魔','霧雨魔理沙','愛蓮','小兔姬','卡娜·安娜貝拉爾','朝倉理香子','北白河千百合','岡崎夢美','速度','威力','蓄力'],
+ ja:['ランダム','博麗 靈夢','魅魔','霧雨 魔理沙','エレン','小兎姫','カナ・アナベラル','朝倉 理香子','北白河 ちゆり','岡崎 夢美','速度','威力','溜め'],
+ en:['Random','Reimu Hakurei','Mima','Marisa Kirisame','Ellen','Kotohime','Kana Anaberal','Rikako Asakura','Chiyuri Kitashirakawa','Yumemi Okazaki','Speed','Power','Charge']
+};
+const words=texts[lang.locale];
+document.title='TH03 · '+words[0];
+const labels=new OffscreenCanvas(640,400),type=labels.getContext('2d');
+type.font='16px TH03';
+type.textAlign='center';
+type.fillStyle='#fee';
+for(let i=0;i<10;i++)type.fillText(words[i],320,130+i*20,172);
+const panel=new OffscreenCanvas(56,48),stats=panel.getContext('2d');
+stats.fillStyle='#fec';stats.fillRect(0,0,56,48);
+stats.font='16px TH03';stats.fillStyle='#800';
+for(let i=0;i<3;i++)stats.fillText(words[10+i],1,14+i*16);
+ctx.imageSmoothingEnabled=false;
+ctx.font='16px TH03';
+// Same angle wrap, signed division and two trails as ClassicOpCharacterSelection::draw_curves.
+const cos=Array.from({length:256},(_,i)=>Math.round(Math.cos(i*Math.PI/128)*256));
+const bg=ctx.createImageData(640,400),dots=new Uint32Array(bg.data.buffer);
+const colors=Array.from({length:16},(_,i)=>0xff000000|(palette[i*3]*17)|(palette[i*3+1]*17<<8)|(palette[i*3+2]*17<<16));
+function angle(a,f){
+ const p=((a&255)*f<<16)>>16;
+ return (Math.trunc((p<0?p+255:p)/256))&255;
+}
+function curve(cycle){
+ dots.fill(colors[0]);
+ const tri=Math.min(cycle,256-cycle);
+ function plot(a,b,r,color){
+  const x=320+((r*cos[a])>>8),y=200+((r*cos[(b-64)&255])>>8);
+  if(y>=0&&y<400)dots[y*640+x]=color;
+ }
+ for(let t=0;t<=8;t++){
+  const c=cycle-2*t,color=colors[t===0?6:t<=4?5:1];
+  for(let i=0;i<256;i++){
+   plot(angle(i+c,256+tri),angle(i+2*c,512+2*tri),220,color);
+   plot(angle(i-c,256+2*tri),angle(i+c/2,256+tri),120,color);
+  }
+ }
+ ctx.putImageData(bg,0,0);
+}
+const selection=[-1,0],locked=[false,false];
+const squeezeMs=180,openMs=240,holdMs=1000;
+let result=null,drawAt=null,revealAt=null,battle=false;
+function select(seat,action){
+ if(result)return;
+ if(action==='cancel'){locked[seat]=false;return}
+ if(locked[seat])return;
+ if(action==='confirm'){
+  locked[seat]=true;
+  if(locked.every(Boolean)){
+   result=selection.map(i=>i===-1?Math.floor(Math.random()*9):i);
+   canvas.dataset.result=result.join(',');
+  }
+ }else selection[seat]=(selection[seat]+action+11)%10-1;
+}
+const keys={ArrowUp:[0,-1],ArrowDown:[0,1],KeyZ:[0,'confirm'],KeyX:[0,'cancel'],KeyW:[1,-1],KeyS:[1,1],KeyJ:[1,'confirm'],KeyK:[1,'cancel']};
+const held=new Set();
+addEventListener('keydown',e=>{
+ if(e.code==='Escape'){location.reload();return}
+ held.add(e.code);
+ if(keys[e.code]){e.preventDefault();if(!e.repeat)select(...keys[e.code]);}
+});
+addEventListener('keyup',e=>held.delete(e.code));
+addEventListener('blur',()=>held.clear());
+canvas.onpointerdown=e=>{
+ if(result)return;
+ const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*640/r.width,y=(e.clientY-r.top)*400/r.height;
+ const s=x<320?0:1;
+ if(locked[s])select(s,'cancel');
+ else if(x<230||x>410)select(s,'confirm');
+ else if(y>=114&&y<314)selection[s]=Math.floor((y-114)/20)-1;
+};
+function drawQuestion(x,t){
+ if(t===0){ctx.drawImage(mark,x,96);return}
+ const size=Math.round(96*(1+0.08*Math.sin(Math.PI*t)-t*t*t));
+ if(size)ctx.drawImage(mark,x+96-size,192-size,size*2,size*2);
+ // Four small glints converge on the question mark as it closes.
+ const distance=Math.round(62*(1-t)+5),length=Math.round(5*Math.sin(Math.PI*t));
+ ctx.fillStyle='#bbf';
+ for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+  const cx=x+96+dx*distance,cy=192+dy*distance;
+  ctx.fillRect(cx-length,cy,2*length+1,1);
+  ctx.fillRect(cx,cy-length,1,2*length+1);
+ }
+}
+function drawPortrait(x,seat,idx,open){
+ const alternate=seat===1&&result&&result[0]===result[1];
+ ctx.save();ctx.translate(x+192*seat,96);ctx.scale(seat?-1:1,1);
+ const picture=art[idx][alternate?1:0];
+ if(open===1)ctx.drawImage(picture,0,0);
+ else{
+  // Reveal the original pixels from the centre, without stretching the art.
+  const radius=Math.round(104*(1-(1-open)**2));
+  for(let y=0;y<192;y+=4){
+   const w=Math.min(96,Math.max(0,radius-((y/4)%2)*6));
+   if(w)ctx.drawImage(picture,96-w,y,w*2,4,96-w,y,w*2,4);
+  }
+  if(radius<96){
+   ctx.fillStyle='#bbf';
+   const half=Math.round(62*Math.sin(Math.PI*open));
+   for(const edge of [96-radius,95+radius])ctx.fillRect(edge,96-half,1,half*2);
+  }
+ }
+ ctx.restore();
+}
+function draw(now){
+ curve((Math.floor(now/(3*17.723))*2)&255);
+ ctx.drawImage(labels,0,0);
+ for(let s=0;s<2;s++){
+  const random=drawAt!==null&&selection[s]===-1;
+  const elapsed=now-drawAt;
+  const open=random?Math.max(0,Math.min(1,(elapsed-squeezeMs)/openMs)):1;
+  const idx=open===0?-1:(result??selection)[s],x=left[s];
+  const progress=open*open*(3-2*open);
+  const row=random?-1+(idx+1)*progress:idx;
+  const gap=Math.max(0,Math.ceil(type.measureText(words[idx+1]).width/2)-46);
+  const cursorX=arrow[s]+(s?1:-1)*Math.round(gap*progress+12*Math.sin(Math.PI*progress));
+  for(const [dx,dy,color] of cursors[s]){
+   ctx.fillStyle=locked[s]&&open===1?'#ffeeee':color;
+   ctx.fillRect(cursorX+dx,128+Math.round(20*row)+dy,1,1);
+  }
+  if(idx<0)drawQuestion(x,random?elapsed/squeezeMs:0);
+  else drawPortrait(x,s,idx,open);
+  if(random&&revealAt!==null&&now-revealAt<260){
+   const t=(now-revealAt)/260;
+   const width=Math.round((14+gap)*(1-t));
+   ctx.fillStyle=s?'#bbf':'#f66';
+   for(const dir of [-1,1])ctx.fillRect(320+dir*Math.round((46+gap)*t)-(dir<0?width:0),153+idx*20,width,1);
+  }
+  ctx.putImageData(roster[Math.max(idx,0)][s].stats,x,304);
+  ctx.drawImage(panel,x+7,311);
+  if(idx<0||open<1){
+   ctx.fillStyle='#fec';ctx.fillRect(x+63,311,56,48);
+   ctx.fillStyle='#800';
+   for(let i=0;i<3;i++)ctx.fillText('?',x+86,325+i*16);
+   ctx.fillStyle='#000';ctx.fillRect(x+144,316,32,44);
+   ctx.drawImage(mark,60,48,72,106,x+145,316,30,44);
+  }
+ }
+}
+function prepareStage(){
+ // Drive the real versus selector offscreen so the chosen pair owns the stage.
+ for(let i=0;i<Math.max(...result);i++){
+  for(let k=0;k<12;k++)step(i<result[0]&&k<5?2:0,i<result[1]&&k<5?2:0);
+ }
+ if(result.some((id,s)=>game._th03_selection_index(s)!==id))throw Error('selection mismatch');
+ for(let k=0;k<220&&game._th03_classic_scene()===3;k++)step(32,32);
+ if(game._th03_classic_scene()===3)throw Error('selection handoff');
+ stageReady=true;
+}
+const controls=[['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyX','KeyZ'],['KeyW','KeyS','KeyA','KeyD','KeyK','KeyJ']];
+const read=keys=>keys.reduce((bits,key,i)=>bits|(held.has(key)?1<<i:0),0);
+let last=0,stageReady=false;
+function frame(now){
+ if(result&&!battle){
+  if(selection.includes(-1)&&drawAt===null){
+   drawAt=now;canvas.dataset.phase='drawing';
+  }
+  if(drawAt!==null&&now-drawAt>=squeezeMs+openMs&&revealAt===null){
+   revealAt=now;canvas.dataset.phase='reveal';
+  }
+  if(!stageReady&&(drawAt===null||revealAt!==null&&now>revealAt))prepareStage();
+  if(stageReady&&(drawAt===null||now-revealAt>=holdMs)){
+   battle=true;canvas.dataset.phase='stage';last=now;
+  }
+ }
+ if(battle){
+  if(now-last>100)last=now-18;
+  while(now-last>=17.723){step(...controls.map(read));last+=17.723}
+  if(game._th03_classic_scene()===9)canvas.dataset.phase='battle';
+  render();
+ }else draw(now);
+ requestAnimationFrame(frame);
+}
+draw(0);canvas.dataset.ready='1';canvas.dataset.phase='select';requestAnimationFrame(frame);
+</script>
+</html>
