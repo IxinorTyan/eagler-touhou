@@ -11355,6 +11355,10 @@
     "id": "announcements_registrationCaptcha",
     "params": []
   },
+  "game.portCredit": {
+    "id": "game_portCredit",
+    "params": ["author"]
+  },
   "game.lastPlayed": {
     "id": "game_lastPlayed",
     "params": []

@@ -2759,6 +2759,7 @@
   "announcements_titleBarGap": "デスクトップ版ランチャーのタイトルバーの隙間を修正しました。",
   "announcements_adaptationNotice": "移植版の動作テストに関する案内を削除しました。",
   "announcements_registrationCaptcha": "登録メールの送信にスライダー認証を導入しました。",
+  "game_portCredit": "移植作者：{author}。すべての権利を留保します。",
   "game_lastPlayed": "最終プレイ",
   "game_playtime": "プレイ時間",
   "profile_workPlaytime": "この作品のプレイ時間",

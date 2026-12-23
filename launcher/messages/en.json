@@ -2759,6 +2759,7 @@
   "announcements_titleBarGap": "Fixed a gap in the desktop launcher title bar.",
   "announcements_adaptationNotice": "Removed the game adaptation test notice.",
   "announcements_registrationCaptcha": "Registration emails now use slider verification.",
+  "game_portCredit": "port by {author}. All rights reserved.",
   "game_lastPlayed": "Last played",
   "game_playtime": "Playtime",
   "profile_workPlaytime": "Playtime for this game",

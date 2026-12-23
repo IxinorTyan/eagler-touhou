@@ -2759,6 +2759,7 @@
   "announcements_titleBarGap": "修复桌面启动器标题栏的缝隙。",
   "announcements_adaptationNotice": "移除游戏适配测试提示。",
   "announcements_registrationCaptcha": "注册发信改用滑块验证。",
+  "game_portCredit": "移植作者：{author}。保留所有权利。",
   "game_lastPlayed": "最后运行日期",
   "game_playtime": "游戏时间",
   "profile_workPlaytime": "本作游玩时长",
